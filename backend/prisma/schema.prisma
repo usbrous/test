@@ -1,0 +1,76 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Upload {
+  id         String      @id @default(cuid())
+  filename   String
+  rowCount   Int
+  createdAt  DateTime    @default(now())
+  recipients Recipient[]
+  campaigns  Campaign[]
+}
+
+model Recipient {
+  id       String    @id @default(cuid())
+  email    String
+  fields   Json      @default("{}")
+  uploadId String
+  upload   Upload    @relation(fields: [uploadId], references: [id])
+  sendLogs SendLog[]
+
+  @@index([uploadId])
+}
+
+model Campaign {
+  id              String     @id @default(cuid())
+  name            String
+  sender          String
+  subject         String
+  body            String
+  status          String     @default("DRAFT") // DRAFT, QUEUED, PROCESSING, COMPLETED, FAILED
+  totalRecipients Int        @default(0)
+  sentCount       Int        @default(0)
+  failedCount     Int        @default(0)
+  uploadId        String
+  upload          Upload     @relation(fields: [uploadId], references: [id])
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  sendLogs        SendLog[]
+  sesEvents       SesEvent[]
+
+  @@index([status])
+}
+
+model SendLog {
+  id          String   @id @default(cuid())
+  campaignId  String
+  recipientId String
+  status      String   // SENT, FAILED, RETRY
+  attempts    Int      @default(0)
+  error       String?
+  sentAt      DateTime @default(now())
+  campaign    Campaign  @relation(fields: [campaignId], references: [id])
+  recipient   Recipient @relation(fields: [recipientId], references: [id])
+
+  @@unique([campaignId, recipientId])
+  @@index([campaignId])
+}
+
+model SesEvent {
+  id         String   @id @default(cuid())
+  campaignId String
+  messageId  String
+  eventType  String   // send, delivery, bounce, complaint, reject, rendering_failure, delay
+  payload    Json     @default("{}")
+  timestamp  DateTime @default(now())
+  campaign   Campaign @relation(fields: [campaignId], references: [id])
+
+  @@index([campaignId])
+  @@index([eventType])
+}
